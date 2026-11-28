@@ -1,0 +1,32 @@
+# Dependencies are installed INSIDE the image with "npm ci"; never copy the host's folder
+node_modules
+
+# Secrets and local configuration must never be baked into an image
+.env
+.env.*
+!.env.example
+
+# Version control, editor and OS files
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
+
+# Logs, coverage and temporary files
+logs
+*.log
+npm-debug.log*
+coverage
+tmp
+*.tmp
+
+# Development-only files (not needed to run the server)
+Dockerfile
+.dockerignore
+nodemon.json
+jest.config.json
+eslint.config.js
+src/__tests__
+src/test
+src/example.js

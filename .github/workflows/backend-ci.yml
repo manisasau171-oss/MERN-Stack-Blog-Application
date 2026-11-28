@@ -1,0 +1,43 @@
+# Backend CI: install dependencies -> lint -> run the Jest tests.
+name: Backend CI
+
+on:
+  push:
+    # Pushes to main are checked by the "Deploy" workflow (it calls this workflow before deploying),
+    # so main is excluded here to avoid running everything twice.
+    branches-ignore: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:        # lets deploy.yml reuse this workflow as a gate
+  workflow_dispatch:    # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint and test backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out the source code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # The tests start a temporary in-memory MongoDB (mongodb-memory-server); no database setup needed.
+      - name: Run tests
+        run: npm test

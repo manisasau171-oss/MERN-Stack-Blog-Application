@@ -1,0 +1,31 @@
+# Dependencies are installed inside the image
+node_modules
+
+# Local environment files: the API URL is passed with --build-arg instead
+.env
+.env.*
+!.env.example
+
+# Build output is generated inside the image
+dist
+dist-ssr
+
+# Version control, editor and OS files
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
+
+# Logs and temporary files
+logs
+*.log
+npm-debug.log*
+*.local
+tmp
+*.tmp
+
+# Not needed for the build
+Dockerfile
+.dockerignore
+README.md

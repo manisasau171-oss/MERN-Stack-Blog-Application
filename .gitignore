@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Environment files with secrets (the *.example files ARE committed)
+.env
+.env.*
+!.env.example
+
+# Build output, logs, coverage, temporary files
+dist/
+dist-ssr/
+build/
+coverage/
+logs/
+*.log
+npm-debug.log*
+tmp/
+*.tmp
+*.local
+
+# Credentials that must never be committed
+*.pem
+*.key
+*-credentials.json
+service-account*.json
+
+# Editor / OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

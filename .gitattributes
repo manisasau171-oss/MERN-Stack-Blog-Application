@@ -1,0 +1,7 @@
+# Normalise line endings (the original files were saved on Windows with CRLF).
+# Shell scripts / config read inside Linux containers must always use LF.
+* text=auto
+*.sh text eol=lf
+*.yml text eol=lf
+*.template text eol=lf
+Dockerfile text eol=lf
