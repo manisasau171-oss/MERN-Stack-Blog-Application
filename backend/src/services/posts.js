@@ -1,35 +1,50 @@
+
 import { Post } from '../db/models/post.js'
-export async function createPost({ title, author, contents, tags}) {
-const post = new Post({ title, author, contents, tags })
-return await post.save()
+
+export async function createPost({ title, author, contents, tags }) {
+  const post = new Post({ title, author, contents, tags })
+  return await post.save()
 }
+
 async function listPosts(
-query = {},
-{ sortBy = 'createdAt', sortOrder = 'descending' } = {},
+  query = {},
+  { sortBy = 'createdAt', sortOrder = 'descending' } = {},
 ) {
-    return await Post.find(query).sort({ [sortBy]: sortOrder })
+  const sortDirection = sortOrder === 'ascending' ? 1 : -1
+
+  return await Post.find(query).sort({
+    [sortBy]: sortDirection,
+    _id: -1,
+  })
 }
+
 export async function listAllPosts(options) {
-return await listPosts({}, options)
+  return await listPosts({}, options)
 }
+
 export async function listPostsByAuthor(author, options) {
-return await listPosts({ author }, options)
+  return await listPosts({ author }, options)
 }
+
 export async function listPostsByTag(tags, options) {
-return await listPosts({ tags }, options)
+  return await listPosts({ tags }, options)
 }
 
 export async function getPostById(postId) {
-return await Post.findById(postId)
+  return await Post.findById(postId)
 }
-export async function updatePost(postId, { title, author,contents, tags }) 
-{
-return await Post.findOneAndUpdate(
+
+export async function updatePost(
+  postId,
+  { title, author, contents, tags },
+) {
+  return await Post.findOneAndUpdate(
     { _id: postId },
     { $set: { title, author, contents, tags } },
-    { new: true }
-)
+    { returnDocument: 'after' },
+  )
 }
+
 export async function deletePost(postId) {
-return await Post.deleteOne({ _id: postId })
+  return await Post.deleteOne({ _id: postId })
 }
