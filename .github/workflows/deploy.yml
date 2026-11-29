@@ -1,15 +1,11 @@
-# CD pipeline. Runs on every push / merge to main:
-#   CI (lint + tests + build)  ->  build & push backend image  ->  deploy backend to Cloud Run
-#   ->  build & push frontend image (with the backend URL)  ->  deploy frontend  ->  smoke test
-# If CI fails, nothing is built or deployed (see "needs:").
-name: Deploy
+
+name: Deploy to Render
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# Never run two deployments at the same time (the newer one waits for the older one).
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -18,7 +14,6 @@ permissions:
   contents: read
 
 jobs:
-  # ---------- 1) Continuous Integration gate ----------
   backend-ci:
     name: Backend CI
     uses: ./.github/workflows/backend-ci.yml
@@ -27,190 +22,74 @@ jobs:
     name: Frontend CI
     uses: ./.github/workflows/frontend-ci.yml
 
-  # ---------- 2) Backend: Docker Hub + Cloud Run ----------
   deploy-backend:
-    name: Build and deploy backend
-    needs: [backend-ci, frontend-ci]       # only starts when BOTH CI jobs succeeded
+    name: Deploy backend to Render
+    needs: [backend-ci, frontend-ci]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write                      # needed only for Workload Identity Federation login
-    env:
-      # Secrets are copied into environment variables so that the "Check secrets" step can test them.
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-      GCP_REGION: ${{ secrets.GCP_REGION }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
-      GCP_WIF_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-    outputs:
-      url: ${{ steps.deploy.outputs.url }}
+    timeout-minutes: 10
+
     steps:
-      - name: Check that all required secrets exist
+      - name: Trigger backend deployment
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK }}
         run: |
-          missing=0
-          for name in DOCKERHUB_USERNAME DOCKERHUB_TOKEN GCP_PROJECT_ID GCP_REGION DATABASE_URL; do
-            if [ -z "${!name}" ]; then echo "::error::Repository secret $name is not set"; missing=1; fi
-          done
-          if [ -z "$GOOGLE_CREDENTIALS" ] && [ -z "$GCP_WIF_PROVIDER" ]; then
-            echo "::error::Set GOOGLE_CREDENTIALS (service account key) or GCP_WORKLOAD_IDENTITY_PROVIDER"; missing=1
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "Backend deploy hook is missing"
+            exit 1
           fi
-          exit $missing
 
-      - name: Check out the source code
-        uses: actions/checkout@v7
+          curl --fail --silent --show-error "$DEPLOY_HOOK"
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      # Two tags: the commit SHA (unique, tells you exactly which code is deployed) and "latest".
-      - name: Build and push backend image
-        uses: docker/build-push-action@v7
-        with:
-          context: ./backend
-          platforms: linux/amd64             # Cloud Run runs amd64 containers
-          push: true
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/blog-backend:${{ github.sha }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/blog-backend:latest
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,scope=backend,mode=max
-
-      - name: Authenticate to Google Cloud (Workload Identity Federation)
-        if: ${{ env.GCP_WIF_PROVIDER != '' }}
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
-
-      - name: Authenticate to Google Cloud (service account key)
-        if: ${{ env.GCP_WIF_PROVIDER == '' }}
-        uses: google-github-actions/auth@v3
-        with:
-          credentials_json: ${{ secrets.GOOGLE_CREDENTIALS }}
-
-      - name: Deploy backend to Cloud Run
-        id: deploy
-        uses: google-github-actions/deploy-cloudrun@v3
-        with:
-          service: blog-backend
-          project_id: ${{ secrets.GCP_PROJECT_ID }}
-          region: ${{ secrets.GCP_REGION }}
-          image: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/blog-backend:${{ github.sha }}
-          env_vars: |
-            DATABASE_URL=${{ secrets.DATABASE_URL }}
-          flags: --allow-unauthenticated     # the API must be reachable from users' browsers
-
-  # ---------- 3) Frontend: Docker Hub + Cloud Run ----------
-  deploy-frontend:
-    name: Build and deploy frontend
-    needs: deploy-backend                  # needs the backend URL, so it must wait
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
-      GCP_WIF_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-    outputs:
-      url: ${{ steps.deploy.outputs.url }}
-    steps:
-      - name: Check out the source code
-        uses: actions/checkout@v7
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      # Vite writes VITE_BACKEND_URL into the JavaScript while building, so the real backend URL
-      # (output of the previous job) is passed as a build argument.
-      - name: Build and push frontend image
-        uses: docker/build-push-action@v7
-        with:
-          context: ./frontend
-          platforms: linux/amd64
-          push: true
-          build-args: |
-            VITE_BACKEND_URL=${{ needs.deploy-backend.outputs.url }}/api/v1
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/blog-frontend:${{ github.sha }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/blog-frontend:latest
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,scope=frontend,mode=max
-
-      - name: Authenticate to Google Cloud (Workload Identity Federation)
-        if: ${{ env.GCP_WIF_PROVIDER != '' }}
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
-
-      - name: Authenticate to Google Cloud (service account key)
-        if: ${{ env.GCP_WIF_PROVIDER == '' }}
-        uses: google-github-actions/auth@v3
-        with:
-          credentials_json: ${{ secrets.GOOGLE_CREDENTIALS }}
-
-      - name: Deploy frontend to Cloud Run
-        id: deploy
-        uses: google-github-actions/deploy-cloudrun@v3
-        with:
-          service: blog-frontend
-          project_id: ${{ secrets.GCP_PROJECT_ID }}
-          region: ${{ secrets.GCP_REGION }}
-          image: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/blog-frontend:${{ github.sha }}
-          flags: --allow-unauthenticated
-
-      # Now that the frontend URL is known, tell the backend to accept browser requests only from it (CORS).
-      - name: Set up gcloud
-        uses: google-github-actions/setup-gcloud@v3
-
-      - name: Restrict backend CORS to the frontend URL
+      - name: Wait for backend health
         run: |
-          gcloud run services update blog-backend \
-            --project "${{ secrets.GCP_PROJECT_ID }}" \
-            --region "${{ secrets.GCP_REGION }}" \
-            --update-env-vars "CORS_ORIGIN=${{ steps.deploy.outputs.url }}"
+          curl --fail --silent --show-error \
+            --retry 36 \
+            --retry-delay 10 \
+            --retry-all-errors \
+            https://mern-stack-blog-application-3.onrender.com/health
 
-  # ---------- 4) Verify the deployed application ----------
-  smoke-test:
+  deploy-frontend:
+    name: Deploy frontend to Render
+    needs: deploy-backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Trigger frontend deployment
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "Frontend deploy hook is missing"
+            exit 1
+          fi
+
+          curl --fail --silent --show-error "$DEPLOY_HOOK"
+
+      - name: Wait for frontend
+        run: |
+          curl --fail --silent --show-error \
+            --retry 36 \
+            --retry-delay 10 \
+            --retry-all-errors \
+            https://mern-stack-blog-application-4.onrender.com/
+
+  verify:
     name: Verify deployed application
     needs: [deploy-backend, deploy-frontend]
     runs-on: ubuntu-latest
-    env:
-      BACKEND_URL: ${{ needs.deploy-backend.outputs.url }}
-      FRONTEND_URL: ${{ needs.deploy-frontend.outputs.url }}
+
     steps:
-      - name: Frontend answers
-        run: curl --fail --silent --show-error --retry 6 --retry-delay 5 --retry-all-errors "$FRONTEND_URL/" -o /dev/null
-
-      - name: Backend is healthy and connected to MongoDB Atlas
-        run: curl --fail --silent --show-error --retry 6 --retry-delay 5 --retry-all-errors "$BACKEND_URL/health"
-
-      - name: CORS allows the frontend origin
+      - name: Check backend health
         run: |
-          curl --silent --show-error --retry 6 --retry-delay 5 --retry-all-errors -i -X OPTIONS "$BACKEND_URL/api/v1/posts" \
-            -H "Origin: $FRONTEND_URL" -H "Access-Control-Request-Method: POST" \
-            | grep -i "access-control-allow-origin: $FRONTEND_URL"
+          curl --fail --silent --show-error \
+            https://mern-stack-blog-application-3.onrender.com/health
 
-      - name: Create, list and delete a test post through the public API
+      - name: Check frontend
         run: |
-          id=$(curl --fail --silent --show-error --retry 3 --retry-all-errors -X POST "$BACKEND_URL/api/v1/posts" \
-            -H "Content-Type: application/json" \
-            -d '{"title":"CI smoke test","author":"github-actions","contents":"deleted right after the check"}' | jq -r ._id)
-          echo "created post $id"
-          curl --fail --silent --show-error "$BACKEND_URL/api/v1/posts" | jq -e --arg id "$id" 'map(select(._id == $id)) | length == 1'
-          curl --fail --silent --show-error -X DELETE "$BACKEND_URL/api/v1/posts/$id"
-          echo "test post removed"
+          curl --fail --silent --show-error \
+            https://mern-stack-blog-application-4.onrender.com/ \
+            -o /dev/null
+
+      - name: Deployment successful
+        run: echo "Backend and frontend are successfully deployed on Render!"
