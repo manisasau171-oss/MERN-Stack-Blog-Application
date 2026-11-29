@@ -14,7 +14,7 @@ async function listPosts(
 
   return await Post.find(query).sort({
     [sortBy]: sortDirection,
-    _id: -1,
+    _id: sortDirection,
   })
 }
 
