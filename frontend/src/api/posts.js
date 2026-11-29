@@ -3,7 +3,7 @@
 // image is created. Examples:
 //   development:      http://localhost:3000/api/v1        (frontend/.env)
 //   docker compose:   http://localhost:3111/api/v1        (build argument)
-//   Google Cloud Run: https://<backend-service-url>/api/v1 (build argument)
+//   Render:            https://mern-stack-blog-application-3.onrender.com/api/v1 (build argument)
 
 // Small helper shared by both requests: turn an HTTP error status into a JavaScript error, so that
 // TanStack Query reports it (isError) and the UI shows "Error: ..." instead of crashing on bad data.

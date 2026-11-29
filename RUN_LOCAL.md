@@ -1,19 +1,32 @@
-# Assignment 4 BlogSpace UI Refresh — Local Run Guide
+# Local Run Guide
 
-This is the original MERN Blog Application with a UI refresh. Backend/API and database functionality remain in place.
+## Run with Docker Compose
 
-## Docker run (recommended)
-1. Open this folder in VS Code (the folder containing `docker-compose.yml`).
-2. Ensure Docker Desktop is running.
-3. Create your local environment file in PowerShell: `Copy-Item .env.example .env` (only once).
-4. In a terminal at this folder, run: `docker compose up --build`.
-5. Open **http://localhost:3112**. Backend health check: **http://localhost:3111/health**.
+1. Ensure Docker Desktop is running and MongoDB is reachable from Docker. You can use MongoDB on the host (`host.docker.internal`) or MongoDB Atlas.
+2. Copy the root environment template and set the database connection string:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+3. Start the application from the repository root:
+
+   ```powershell
+   docker compose up --build
+   ```
+
+4. Open the frontend at **http://localhost:3112**. The backend health endpoint is **http://localhost:3111/health**.
+
+Compose starts two containers: the API and the frontend. It does not start a MongoDB container or create a database volume. Posts are stored in the MongoDB database named in `DATABASE_URL`.
 
 ## Stop
-Press `Ctrl+C`, then run `docker compose down`. Posts persist in the dedicated named volume.
 
-## Isolated Docker names/ports
-This Compose project uses project name `assignment4-blog-redesign`, containers `manisa-assignment4-blog-db`, `manisa-assignment4-blog-backend`, `manisa-assignment4-blog-frontend`, host ports 3112 (frontend) and 3111 (backend), and a separate volume `assignment4-redesign-db-data`. MongoDB is internal to the Compose network. These settings are intended to avoid conflicts with an older run of Assignment 4.
+Press `Ctrl+C`, then run `docker compose down` from the repository root.
 
-## UI changes
-The React UI uses a cream background, navy header, coral action buttons, rounded cards, gold globe logo and refreshed BlogSpace wording inspired by the user's reference screenshot. Blog operations and routes are retained.
+## Run with Node.js
+
+Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env`. Set `DATABASE_URL` in `backend/.env` to a reachable MongoDB database, then run `npm ci` and `npm run dev` in each project folder.
+
+## UI
+
+The React UI uses the refreshed BlogSpace design. Blog operations and API routes are retained.

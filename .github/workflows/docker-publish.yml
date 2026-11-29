@@ -1,7 +1,9 @@
 name: Publish Docker Hub images
 
 on:
-  push:
+  workflow_run:
+    workflows: [Deploy to Render]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -10,11 +12,16 @@ permissions:
 
 jobs:
   publish:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     name: Build and publish backend and frontend
     runs-on: ubuntu-latest
+    env:
+      IMAGE_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
     steps:
       - name: Check out the source code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Verify Docker Hub token is configured
         env:
@@ -42,7 +49,7 @@ jobs:
           push: true
           tags: |
             manisa2005/mern-stack-backend:latest
-            manisa2005/mern-stack-backend:${{ github.sha }}
+            manisa2005/mern-stack-backend:${{ env.IMAGE_TAG }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
@@ -56,6 +63,6 @@ jobs:
             VITE_BACKEND_URL=https://mern-stack-blog-application-3.onrender.com/api/v1
           tags: |
             manisa2005/mern-stack-frontend:latest
-            manisa2005/mern-stack-frontend:${{ github.sha }}
+            manisa2005/mern-stack-frontend:${{ env.IMAGE_TAG }}
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max

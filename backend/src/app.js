@@ -25,7 +25,7 @@ app.get('/', (req, res) => {
   res.send('Hello from Express!')
 })
 
-// Health endpoint used by Docker Compose, the Docker HEALTHCHECK and for checking Cloud Run.
+// Health endpoint used by Docker Compose, the Docker HEALTHCHECK and for checking the deployed backend.
 // It answers 200 only when the MongoDB connection is open (readyState 1 = connected).
 app.get('/health', (req, res) => {
   const connected = mongoose.connection.readyState === 1

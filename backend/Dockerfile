@@ -10,7 +10,7 @@ WORKDIR /app
 
 # Production mode: makes Express and other libraries faster and quieter.
 ENV NODE_ENV=production
-# Default port. Cloud Run overrides PORT (it uses 8080); docker-compose overrides it with 3111.
+# Default port. Render overrides PORT; docker-compose overrides it with 3111.
 ENV PORT=3000
 
 # 1) Copy ONLY the dependency manifests first. Docker caches each step ("layer"), so as long as
