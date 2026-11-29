@@ -121,12 +121,16 @@ const updatedPost = await Post.findById(createdSamplePosts[0]._id)
 expect(updatedPost.title).toEqual('Learning Redux')
 })
 test('should update the updatedAt timestamp', async () => {
-await updatePost(createdSamplePosts[0]._id, {
-author: 'Test Author',
-})
-const updatedPost = await Post.findById(createdSamplePosts[0]._id)
-expect(updatedPost.updatedAt.getTime()).toBeGreaterThan(createdSamplePosts[0].updatedAt.getTime(),
+const postId = createdSamplePosts[0]._id
+const oldUpdatedAt = new Date(Date.now() - 1000)
+await Post.collection.updateOne(
+{ _id: postId },
+{ $set: { updatedAt: oldUpdatedAt } },
 )
+
+await updatePost(postId, { author: 'Test Author' })
+const updatedPost = await Post.findById(postId)
+expect(updatedPost.updatedAt.getTime()).toBeGreaterThan(oldUpdatedAt.getTime())
 })
 test('should fail if the id does not exist', async () => {
 const post = await updatePost('000000000000000000000000', {
