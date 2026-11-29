@@ -44,11 +44,27 @@ describe('POST /api/v1/posts', () => {
 
 describe('GET /api/v1/posts', () => {
   beforeEach(async () => {
-    // created one after another, so createdAt differs: A < B < C
-    await new Post({ title: 'A', author: 'Alice', tags: ['react'] }).save()
-    await new Post({ title: 'B', author: 'Bob', tags: ['node'] }).save()
-    await new Post({ title: 'C', author: 'Alice', tags: ['node'] }).save()
-  })
+  await Post.create([
+    {
+      title: 'A',
+      author: 'Alice',
+      tags: ['react'],
+      createdAt: new Date('2026-01-01T10:00:00.000Z'),
+    },
+    {
+      title: 'B',
+      author: 'Bob',
+      tags: ['node'],
+      createdAt: new Date('2026-01-02T10:00:00.000Z'),
+    },
+    {
+      title: 'C',
+      author: 'Alice',
+      tags: ['node'],
+      createdAt: new Date('2026-01-03T10:00:00.000Z'),
+    },
+  ])
+})
 
   test('lists all posts, newest first by default', async () => {
     const res = await request(app).get('/api/v1/posts')
